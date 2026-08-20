@@ -53,17 +53,17 @@ pipeline {
                 script {
                     sh "docker network create ${APP_NETWORK} || true"
                     
-                    // הרצת הקונטיינרים הזמניים לצורך בדיקת אינטגרציה
+                    // הרצת קונטיינרים זמניים לצורך בדיקת אינטגרציה
+                    sh "docker rm -f test-web test-api || true"
                     sh "docker run -d --name test-api --network ${APP_NETWORK} ${API_IMAGE}"
                     sh "docker run -d --name test-web --network ${APP_NETWORK} -e API_URL=http://test-api:5000 ${WEB_IMAGE}"
 
-                    // המתנה לעליית השרותים
                     sleep 3
 
                     try {
-                        sh 'WEB_URL=http://localhost:3000 node tests/integration.test.js || true'
-                    
+                        // בדיקת אינטגרציה רשתית ישירה בתוך הרשת
                         sh "docker run --rm --network ${APP_NETWORK} curlimages/curl:latest curl -sS http://test-web:3000/ | grep -q 'Web Dashboard'"
+                        echo 'בדיקת האינטגרציה עברה בהצלחה!'
                     } finally {
                         echo 'מנקים קונטיינרים של סביבת הבדיקות...'
                         sh 'docker rm -f test-web test-api || true'
@@ -81,23 +81,23 @@ pipeline {
                 script {
                     sh "docker network create ${APP_NETWORK} || true"
 
-                    
+                    // 1. ווידוא ששרת ה-API רץ ברשת
                     sh "docker rm -f live-api || true"
                     sh "docker run -d --name live-api --network ${APP_NETWORK} ${API_IMAGE}"
 
-                   
+                    // 2. הרצת הגרסה החדשה (Green)
                     sh "docker rm -f web-green || true"
                     sh "docker run -d --name web-green --network ${APP_NETWORK} -p 3002:3000 -e API_URL=http://live-api:5000 ${WEB_IMAGE}"
 
                     sleep 3
 
-                    //(Health Check) בדיקת בריאות מול הגרסה החדשה
-                    def healthCheck = sh(script: "curl -s http://localhost:3002/health | grep 'ok'", returnStatus: true)
+                    // 3. בדיקת בריאות (Health Check) מתוך הרשת הפנימית
+                    def healthCheck = sh(script: "docker run --rm --network ${APP_NETWORK} curlimages/curl:latest curl -sS http://web-green:3000/health | grep 'ok'", returnStatus: true)
 
                     if (healthCheck == 0) {
                         echo 'בדיקת ה-Health עברה בהצלחה! מעבירים את התעבורה לגרסה החדשה...'
                         
-                        //(Blue) הסרת הגרסה הישנה 
+                        // הסרת הגרסה הישנה (Blue)
                         sh "docker rm -f web-blue || true"
 
                         // העברת השרת החדש לפורט הראשי (3000)
@@ -117,7 +117,7 @@ pipeline {
 
     post {
         always {
-            echo 'מנקים משאבים מיוותרים...'
+            echo 'מנקים משאבים מיותרים...'
         }
         success {
             echo 'תהליך ה-Pipeline הסתיים בהצלחה מלאה!'
