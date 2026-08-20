@@ -1,0 +1,16 @@
+{
+  "name": "api-service",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "test:coverage": "c8 --check-coverage --lines 80 --functions 80 node --test"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "c8": "^9.1.0"
+  }
+}
